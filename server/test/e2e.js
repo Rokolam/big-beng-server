@@ -20,6 +20,7 @@ const CASES = [
   { name: 'base-4', options: '0,0,0', clients: 2, seats: 4, expansion: 0, trade: true },
   { name: 'meta8-eventi', options: '8,1,0', clients: 2, seats: 4, expansion: 0, goal: 8, events: true, trade: true },
   // Un client vecchio chiede un'espansione: il server la riporta al gioco base.
+  { name: 'navigatori-4', options: '0,0,1', clients: 2, seats: 4, expansion: 1, trade: true },
   { name: 'espansione-forzata', options: '0,0,2', clients: 2, seats: 4, expansion: 0, goal: 10 },
   // 5 posti: 3 client Godot + 2 persone (client ws grezzi) che escono con `leave` appena parte la partita → i loro
   // posti diventano bot per sempre, guidati dalla guida.
