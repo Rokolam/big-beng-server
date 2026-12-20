@@ -5,6 +5,7 @@
 const http = require('http');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
+const { createAccounts } = require('./accounts');
 
 // Numeri presi dall'ambiente (le prove li accorciano); valori mancanti o non validi → predefiniti.
 function env(name, fallback) {
@@ -53,6 +54,13 @@ const ERRORS = {
 };
 
 const rooms = new Map();
+
+// Account, amici, inviti, storico e notifiche (accounts.js): funzionano anche fuori da una stanza.
+const accounts = createAccounts({
+  send: (conn, msg) => sendWs(conn.ws, msg),
+  cleanName: (name) => cleanName(name),
+  roomOf: (conn) => (conn.member && conn.member.room ? { code: conn.member.room.code, playing: conn.member.room.playing } : null),
+});
 
 // --- invio ---------------------------------------------------------------------------------------------------
 
@@ -224,7 +232,7 @@ function touch(room) {
 }
 
 function newMember(conn, room, name) {
-  const member = { conn, room, name, color: freeColor(room.members.map((m) => m.color)), seat: -1,
+  const member = { conn, room, name, color: freeColor(room.members.map((m) => m.color)), seat: -1, account: conn.account || 0,
     token: crypto.randomBytes(16).toString('hex'), present: true, awaySince: 0, chatTokens: CHAT_BURST, chatAt: Date.now() };
   conn.member = member;
   room.members.push(member);
@@ -370,6 +378,7 @@ function onRejoin(conn, message) {
   }
   member.conn = conn;
   conn.member = member;
+  if (conn.account) member.account = conn.account;
   const wasAway = !member.present;
   member.present = true;
   member.awaySince = 0;
@@ -420,8 +429,27 @@ function onChat(member, message) {
   addChat(room, member, text, false);
 }
 
+// Fine partita riferita dalla guida: storico vinte/perse per chi al tavolo ha un account (una volta per partita).
+function onResult(member, message) {
+  const room = member.room;
+  if (!room.playing || room.host !== member || room.game.recorded) return;
+  const winner = message.winner;
+  if (!Number.isInteger(winner) || winner < 0 || winner >= room.seats.length) return;
+  room.game.recorded = true;
+  const players = [];
+  room.seats.forEach((m, seat) => { if (m && m.account) players.push({ account: m.account, seat, won: seat === winner }); });
+  accounts.recordGame({ expansion: room.game.options.expansion || 0, names: room.game.names, winner, players })
+    .catch((e) => console.error('Storico non salvato:', e.message));
+}
+
 function onMessage(conn, message) {
   const t = message.t;
+  if (accounts.VERBS.has(t)) {
+    accounts.handle(conn, message).then(() => {
+      if (conn.member && conn.account) conn.member.account = conn.account;
+    }).catch((e) => console.error('Account:', e && e.message));
+    return;
+  }
   if (t === 'create' || t === 'join' || t === 'rejoin') {
     if (message.v !== PROTO) return sendWs(conn.ws, error('old'));
     if (t === 'create') return onCreate(conn, message);
@@ -480,6 +508,9 @@ function onMessage(conn, message) {
       break;
     case 'chat':
       onChat(member, message);
+      break;
+    case 'result':
+      onResult(member, message);
       break;
   }
 }
@@ -543,6 +574,7 @@ sockets.on('connection', (ws) => {
     try { onMessage(conn, message); } catch (e) { console.error('Messaggio scartato:', e && e.message); }
   });
   const closed = () => {
+    accounts.detach(conn);
     const member = conn.member;
     conn.member = null;
     if (member && member.conn === conn) {
@@ -568,4 +600,5 @@ setInterval(() => {
   });
 }, PING_MS);
 
+accounts.start().catch(() => {}); // al primo messaggio d'account si riprova
 server.listen(PORT, () => console.log('Stanze in ascolto sulla porta ' + PORT + ' (protocollo ' + PROTO + ')'));

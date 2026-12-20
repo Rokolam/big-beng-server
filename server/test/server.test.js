@@ -34,7 +34,7 @@ function freePort() {
 async function server(kind = 'main') {
   if (servers[kind]) return servers[kind];
   const port = await freePort();
-  const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, ...CONFIGS[kind], PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, DATABASE_URL: '', ...CONFIGS[kind], PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error('il server non parte')), 10000);
     proc.stdout.on('data', (d) => { if (String(d).includes('in ascolto')) { clearTimeout(t); resolve(); } });
@@ -930,4 +930,147 @@ test('vita della stanza: dopo IDLE_MS senza comandi né chat viene cancellata, i
   const b = await rejoin(code, room.token, 0, 'limits');
   assert.equal((await b.next('error')).code, 'no_room');
   await closeAll([a, b]);
+});
+
+// --- account (M9): archivio in memoria (DATABASE_URL vuota) ---------------------------------------------------
+
+async function account(name) {
+  const c = await client();
+  c.send({ t: 'register', name });
+  const me = await c.next('me', () => true, 5000);
+  return { c, me };
+}
+
+test('account: register dà gettone e codice amico di 6 lettere; hello col gettone ritrova l\'account', async () => {
+  const { c, me } = await account('Anna');
+  assert.match(me.code, /^[A-HJ-NP-Z]{6}$/);
+  assert.equal(me.name, 'Anna');
+  assert.ok(me.token.length >= 32);
+  assert.equal(me.wins, 0);
+  assert.ok(me.vapid.length > 40, 'chiave pubblica delle notifiche');
+  await c.close();
+  const d = await client();
+  d.send({ t: 'hello', token: me.token });
+  const again = await d.next('me');
+  assert.equal(again.code, me.code);
+  assert.equal(again.token, undefined, 'il gettone non torna indietro');
+  d.send({ t: 'hello', token: 'x'.repeat(40) });
+  assert.equal((await d.next('error')).code, 'bad_account');
+  d.send({ t: 'rename', name: 'Anna<>B' });
+  assert.equal((await d.next('me')).name, 'AnnaB');
+  await d.close();
+});
+
+test('account: senza hello niente amici; codice sbagliato o proprio rifiutati', async () => {
+  const x = await client();
+  x.send({ t: 'friends' });
+  assert.equal((await x.next('error')).code, 'no_account');
+  await x.close();
+  const { c, me } = await account('Solo');
+  c.send({ t: 'friend_add', code: me.code });
+  assert.equal((await c.next('error')).code, 'self_friend');
+  await sleep(350);
+  c.send({ t: 'friend_add', code: 'QQQQQQ' });
+  assert.equal((await c.next('error')).code, 'no_friend');
+  await c.close();
+});
+
+test('amici: richiesta, notizia dal vivo, accettazione, online, rimozione', async () => {
+  const A = await account('Anna');
+  const B = await account('Bruno');
+  A.c.send({ t: 'friend_add', code: B.me.code.toLowerCase() });
+  const newsB = await B.c.next('friend_news');
+  assert.deepEqual([newsB.kind, newsB.name, newsB.code], ['request', 'Anna', A.me.code]);
+  const fa = await A.c.next('friends', (m) => m.list.length === 1);
+  assert.deepEqual(fa.list[0], { code: B.me.code, name: 'Bruno', online: false, state: 'out' });
+  const fb = await B.c.next('friends', (m) => m.list.length === 1);
+  assert.equal(fb.list[0].state, 'in');
+  B.c.send({ t: 'friend_accept', code: A.me.code });
+  assert.equal((await A.c.next('friend_news')).kind, 'accepted');
+  const fa2 = await A.c.next('friends', (m) => m.list[0] && m.list[0].state === 'friend');
+  assert.equal(fa2.list[0].online, true, 'Bruno collegato');
+  // Bruno esce: Anna lo vede non collegato
+  await B.c.close();
+  const fa3 = await A.c.next('friends', (m) => m.list[0] && m.list[0].online === false);
+  assert.equal(fa3.list[0].state, 'friend');
+  // richiesta incrociata: se l'altro l'aveva già chiesta, friend_add la accetta
+  const C = await account('Carla');
+  C.c.send({ t: 'friend_add', code: A.me.code });
+  await A.c.next('friend_news', (m) => m.kind === 'request');
+  await sleep(350);
+  A.c.send({ t: 'friend_add', code: C.me.code });
+  assert.equal((await C.c.next('friend_news')).kind, 'accepted');
+  A.c.send({ t: 'friend_remove', code: C.me.code });
+  const fc = await C.c.next('friends', (m) => m.list.length === 0);
+  assert.deepEqual(fc.list, []);
+  await closeAll([A.c, C.c]);
+});
+
+test('inviti: solo da una stanza e solo agli amici; l\'amico collegato lo riceve col codice', async () => {
+  const A = await account('Anna');
+  const B = await account('Bruno');
+  A.c.send({ t: 'friend_add', code: B.me.code });
+  await B.c.next('friend_news');
+  B.c.send({ t: 'friend_accept', code: A.me.code });
+  await A.c.next('friend_news');
+  await sleep(350);
+  A.c.send({ t: 'invite', code: B.me.code });
+  assert.equal((await A.c.next('error')).code, 'no_room_invite');
+  A.c.send({ t: 'create', v: 2, name: 'Anna' });
+  const room = await A.c.next('room');
+  await sleep(350);
+  A.c.send({ t: 'invite', code: B.me.code });
+  const inv = await B.c.next('invite');
+  assert.deepEqual([inv.name, inv.from, inv.room, inv.playing], ['Anna', A.me.code, room.code, false]);
+  const ok = await A.c.next('invited');
+  assert.equal(ok.online, true);
+  const S = await account('Sconosciuto');
+  S.c.send({ t: 'create', v: 2, name: 'S' });
+  await S.c.next('room');
+  S.c.send({ t: 'invite', code: B.me.code });
+  assert.equal((await S.c.next('error')).code, 'not_friend');
+  await closeAll([A.c, B.c, S.c]);
+});
+
+test('storico: la guida riferisce il vincitore una volta; vinte e perse a chi ha un account', async () => {
+  const A = await account('Anna');
+  const B = await account('Bruno');
+  A.c.send({ t: 'create', v: 2, name: 'Anna' });
+  const room = await A.c.next('room');
+  B.c.send({ t: 'join', v: 2, code: room.code, name: 'Bruno' });
+  await B.c.next('room');
+  const anon = await client(); // senza account: posto 2, nessuna riga
+  anon.send({ t: 'join', v: 2, code: room.code, name: 'Ugo' });
+  await anon.next('room');
+  await sleep(50);
+  A.c.send({ t: 'start' });
+  await A.c.next('start'); await B.c.next('start'); await anon.next('start');
+  await sleep(30); A.c.drain(); B.c.drain();
+  B.c.send({ t: 'result', winner: 1 });
+  A.c.send({ t: 'result', winner: 7 });
+  await A.c.assertIgnored('result di chi non guida o fuori posto');
+  A.c.send({ t: 'result', winner: 1 });
+  A.c.send({ t: 'result', winner: 0 });
+  const meB = await B.c.next('me', (m) => m.wins === 1);
+  assert.equal(meB.losses, 0);
+  const meA = await A.c.next('me', (m) => m.losses === 1);
+  assert.equal(meA.wins, 0, 'il secondo result è ignorato');
+  await sleep(350);
+  B.c.send({ t: 'history' });
+  const h = await B.c.next('history');
+  assert.equal(h.games.length, 1);
+  assert.deepEqual([h.games[0].seat, h.games[0].won, h.games[0].winner], [1, true, 1]);
+  assert.deepEqual(h.games[0].names.slice(0, 3), ['Anna', 'Bruno', 'Ugo']);
+  await closeAll([A.c, B.c, anon]);
+});
+
+test('notifiche: iscrizione valida accettata, non valida rifiutata, push_off', async () => {
+  const { c } = await account('Anna');
+  c.send({ t: 'push_sub', sub: { endpoint: 'http://non-https', keys: { p256dh: 'a', auth: 'b' } } });
+  assert.equal((await c.next('error')).code, 'bad_push');
+  c.send({ t: 'push_sub', sub: { endpoint: 'https://push.example.invalid/abc', keys: { p256dh: 'BPx', auth: 'y' } } });
+  await c.next('push_ok');
+  c.send({ t: 'push_off' });
+  assert.equal((await c.next('push_ok')).off, true);
+  await c.close();
 });

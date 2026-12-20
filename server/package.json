@@ -9,6 +9,14 @@
     "test": "node --test test/server.test.js",
     "e2e": "node test/e2e.js"
   },
-  "engines": { "node": ">=18" },
-  "dependencies": { "ws": "^8.18.0" }
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@neon/config": "^1.18.1",
+    "@neon/env": "^2.1.30",
+    "pg": "^8.23.1",
+    "web-push": "^4.0.0",
+    "ws": "^8.18.0"
+  }
 }

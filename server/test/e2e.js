@@ -173,6 +173,10 @@ function check(c, { results }) {
     const late = (c.watchers || []).includes(res.indexOf(r));
     if (r.chats_in < (late ? 1 : c.clients - (c.quitTurn || c.muteTurn ? 1 : 0))) problems.push(`${r.name}: chat ricevute ${r.chats_in}`);
     if (r.gaps !== 0) problems.push(`${r.name}: buchi nel registro ${r.gaps}`);
+    // [M9] ogni client ha un account e la guida riferisce la fine: vinte + perse = partite giocate a un posto
+    if (!/^[A-Z]{6}$/.test(r.acc_code || '')) problems.push(`${r.name}: nessun account (${r.acc_code})`);
+    else if (r.seat >= 0 && !c.dropTurn && !c.quitTurn && !c.muteTurn && r.acc_wins + r.acc_losses !== (c.games || 1)) problems.push(`${r.name}: storico ${r.acc_wins}/${r.acc_losses}, attese ${c.games || 1} partite`);
+    else if (r.seat >= 0 && r.acc_wins !== (r.winner === r.seat && (c.games || 1) === 1 ? 1 : r.acc_wins)) problems.push(`${r.name}: vittoria non contata`);
     if (r.log_count !== res.filter((x) => x.status !== 'left' && !x.muted)[0].log_count) problems.push(`${r.name}: registro del server ${r.log_count} diverso`);
     if (r.timeouts !== 0) problems.push(`${r.name}: comandi persi ${r.timeouts}`);
     if (r.rejected !== 0) problems.push(`${r.name}: comandi rifiutati ${r.rejected}`);
