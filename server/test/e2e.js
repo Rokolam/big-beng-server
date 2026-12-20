@@ -26,7 +26,7 @@ const CASES = [
   { name: 'espansione-forzata', options: '0,0,4', clients: 2, seats: 4, expansion: 0, goal: 10 },
   // 5 posti: 3 client Godot + 2 persone (client ws grezzi) che escono con `leave` appena parte la partita → i loro
   // posti diventano bot per sempre, guidati dalla guida.
-  { name: 'cinque-posti', options: '0,0,1', clients: 3, dummies: 2, seats: 5, expansion: 0 },
+  { name: 'cinque-posti', options: '0,0,0', clients: 3, dummies: 2, seats: 5, expansion: 0 },
   // 2 persone, la guida sceglie 6 posti: 4 bot guidati dalla guida.
   { name: 'sei-posti-scelti', options: '0,0,0', clients: 2, seats: 6, expansion: 0, table: 6 },
   // La guida (posto 0) esce al turno 15: il suo posto passa a un bot, guida il posto umano più basso rimasto.
@@ -42,6 +42,9 @@ const CASES = [
   // più basso, i bot continuano, la partita finisce uguale per tutti.
   { name: 'guida-assente', options: '0,0,0', clients: 3, seats: 4, expansion: 0, muteTurn: 10, env: { AWAY_MS: '6000', SWEEP_MS: '250' } },
   // 35 righe di chat in sala: chi entra dopo ne riceve 30 nella storia.
+  // Spettatore: Anna e Bruno partono in Metropoli e Sentinelle, Carla entra 6 s dopo a partita cominciata: guarda
+  // (posto -1), riceve tutto il registro, chatta e vede la stessa partita fino alla fine.
+  { name: 'spettatore', options: '0,0,2', clients: 3, members: 2, seats: 4, expansion: 2, joinAfter: { 2: 6 }, watchers: [2] },
   { name: 'chat-storia', options: '0,0,0', clients: 2, seats: 4, expansion: 0, chats: 35, history: 30 },
 ];
 
@@ -105,7 +108,7 @@ async function runCase(c) {
   const url = `ws://127.0.0.1:${port}`;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bkb-e2e-'));
   const codeFile = path.join(dir, 'code.txt');
-  const members = c.clients + (c.dummies || 0);
+  const members = c.members || c.clients + (c.dummies || 0);
   const timeout = String(Math.floor(CASE_LIMIT_MS / 1000) - 10);
   const started = Date.now();
   const names = ['Anna', 'Bruno', 'Carla'];
@@ -121,6 +124,7 @@ async function runCase(c) {
     if (c.reopen && i === 1) args.push('reopen=1');
     if (c.muteTurn && i === 0) args.push(`mute=${c.muteTurn}`);
     if (c.chats && i === 0) args.push(`chats=${c.chats}`);
+    if (c.joinAfter && c.joinAfter[i]) args.push(`join_after=${c.joinAfter[i]}`);
     jobs.push(runClient(args));
   }
   const dummies = [];
@@ -165,7 +169,9 @@ function check(c, { results }) {
     if (c.goal && r.goal !== c.goal) problems.push(`${r.name}: meta ${r.goal}, attesa ${c.goal}`);
     if (c.events && r.events !== true) problems.push(`${r.name}: eventi spenti`);
     if (r.offline) problems.push(`${r.name}: è passato offline`);
-    if (r.chats_in < c.clients - (c.quitTurn || c.muteTurn ? 1 : 0)) problems.push(`${r.name}: chat ricevute ${r.chats_in}`);
+    // chi entra tardi (spettatore) non riceve dal vivo le chat scritte prima del suo ingresso
+    const late = (c.watchers || []).includes(res.indexOf(r));
+    if (r.chats_in < (late ? 1 : c.clients - (c.quitTurn || c.muteTurn ? 1 : 0))) problems.push(`${r.name}: chat ricevute ${r.chats_in}`);
     if (r.gaps !== 0) problems.push(`${r.name}: buchi nel registro ${r.gaps}`);
     if (r.log_count !== res.filter((x) => x.status !== 'left' && !x.muted)[0].log_count) problems.push(`${r.name}: registro del server ${r.log_count} diverso`);
     if (r.timeouts !== 0) problems.push(`${r.name}: comandi persi ${r.timeouts}`);
@@ -187,6 +193,10 @@ function check(c, { results }) {
       const early = r.seats_left.filter(([, turn]) => turn === 0).length;
       if (early !== c.dummies) problems.push(`${r.name}: posti lasciati all'inizio ${early}, attesi ${c.dummies}`);
     }
+  }
+  for (const w of c.watchers || []) {
+    if (res[w].seat !== -1) problems.push(`${res[w].name}: posto ${res[w].seat}, atteso -1 (spettatore)`);
+    if (res[w].resumes < 1) problems.push(`${res[w].name}: entrato senza resume`);
   }
   if (c.history) {
     const joiner = res[1];
@@ -218,7 +228,7 @@ async function main() {
     const problems = check(c, run);
     const fin = run.results.map((r) => r.result).filter((r) => r && r.status !== 'left' && !r.muted);
     const f = fin[0] || {};
-    const humans = c.clients;
+    const humans = c.clients - (c.watchers || []).length;
     const row = `${problems.length ? 'FAIL' : 'ok  '} ${c.name.padEnd(24)} posti ${f.seats} (client ${humans}, bot ${f.seats - humans}) esp ${f.expansion} meta ${f.goal}` +
       ` turni ${f.turns} registro ${f.record} vince ${f.winner} digest ${(f.digest || '').slice(0, 12)}` +
       ` uguali ${new Set(fin.map((r) => r.digest)).size === 1 ? 'sì' : 'NO'} (${fin.length} copie)` +

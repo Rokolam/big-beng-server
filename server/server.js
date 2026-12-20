@@ -36,6 +36,7 @@ const CHAT_HISTORY = 30;
 // Posti a tavola: almeno 4 (i vuoti li gioca un bot), fino a 6 persone (solo gioco base).
 const SEATS = 4;
 const MAX_SEATS = 6;
+const MAX_MEMBERS = 12; // chi non trova posto guarda (spettatore) e usa la chat
 const COLORS = 6;
 const BOT_NAMES = ['Vael', 'Orin', 'Sita', 'Nemi', 'Kaan', 'Mira'];
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -126,9 +127,15 @@ function freeColor(taken) {
 }
 
 // Posti della prossima partita: le persone nell'ordine d'entrata, poi i bot con nomi e primi colori liberi.
-// Quanti posti: quelli scelti dalla guida (4-6, `seats`), mai meno delle persone nella stanza.
+// Quanti posti: gioco base = quelli scelti dalla guida (4-6, `seats`), mai meno delle persone (fino a 6);
+// espansioni = sempre 4. Chi resta fuori (dalla quinta persona in un'espansione, dalla settima nel base) guarda.
+function seatCount(room) {
+  if ((room.options && room.options.expansion) > 0) return SEATS;
+  return Math.min(MAX_SEATS, Math.max(room.table || SEATS, room.members.length));
+}
+
 function layout(room) {
-  const count = Math.min(MAX_SEATS, Math.max(room.table || SEATS, room.members.length));
+  const count = seatCount(room);
   const colors = room.members.slice(0, count).map((m) => m.color);
   const seats = [];
   for (let seat = 0; seat < count; seat++) {
@@ -162,15 +169,24 @@ function seatsView(room) {
 // primo membro presente). Se nessuno è presente resta com'è finché qualcuno torna.
 function ensureHost(room) {
   const current = room.host;
-  const valid = current && room.members.includes(current) && (!room.playing || ownsSeat(room, current));
-  if (valid && current.present) return false;
+  const inRoom = !!current && room.members.includes(current);
   let next = null;
-  if (room.playing) next = room.seats.find((m) => m && m.present) || (valid ? current : room.seats.find((m) => m)) || null;
-  else next = room.members.find((m) => m.present) || (valid ? current : room.members[0]) || null;
+  if (room.playing) {
+    if (inRoom && current.present && ownsSeat(room, current)) return false;
+    const player = room.seats.find((m) => m && m.present);
+    if (player) next = player;
+    // nessun giocatore presente: guida (e muove i bot) uno spettatore presente, finche' torna un giocatore
+    else if (inRoom && current.present) return false;
+    else next = room.members.find((m) => m.present) || (inRoom && ownsSeat(room, current) ? current : room.seats.find((m) => m)) || null;
+  } else {
+    if (inRoom && current.present) return false;
+    next = room.members.find((m) => m.present) || (inRoom ? current : room.members[0]) || null;
+  }
   if (next === current) return false;
   room.host = next;
   return true;
 }
+
 
 // `host` = «tu sei la guida»; `host_index`/`host_name` dicono a tutti chi guida (indice in `members`, -1 = nessuno).
 // `table` = posti scelti dalla guida (4-6); `seats` è l'anteprima vera (mai meno delle persone).
@@ -178,8 +194,14 @@ function roomMessage(room, member) {
   const hostIndex = room.members.indexOf(room.host);
   return { t: 'room', proto: PROTO, code: room.code, players: room.members.map((m) => m.name), colors: room.members.map((m) => m.color),
     you: room.members.indexOf(member), options: room.options, host: room.host === member, playing: room.playing, token: member.token,
-    members: room.members.map((m) => ({ name: m.name, color: m.color, present: m.present, seat: m.seat })), seats: seatsView(room),
+    members: room.members.map((m, i) => ({ name: m.name, color: m.color, present: m.present, seat: m.seat,
+      watch: room.playing ? m.seat < 0 : i >= seatCount(room) })), seats: seatsView(room), watching: watching(room, member),
     table: room.table || SEATS, host_index: hostIndex, host_name: hostIndex >= 0 ? room.host.name : '' };
+}
+
+// Spettatore: in partita senza posto, in sala oltre i posti della modalità.
+function watching(room, member) {
+  return room.playing ? !ownsSeat(room, member) : room.members.indexOf(member) >= seatCount(room);
 }
 
 function tellRoom(room) {
@@ -272,7 +294,7 @@ function startGame(room) {
   const seats = layout(room);
   const names = seats.map((s) => s.name);
   const colors = seats.map((s) => s.color);
-  // In 5 o 6 si gioca solo il gioco base.
+  // In 5 o 6 si gioca solo il gioco base (seatCount da' gia' 4 posti alle espansioni).
   const options = seats.length > SEATS ? { ...room.options, expansion: 0 } : { ...room.options };
   const seed = 1 + crypto.randomInt(2000000000);
   room.playing = true;
@@ -321,14 +343,15 @@ function onJoin(conn, message) {
   if (conn.member && conn.member.room === target) return; // già dentro: doppio tocco su «Entra»
   if (conn.member) removeMember(conn.member, false);
   if (!target) return sendWs(conn.ws, error('no_room'));
-  if (target.playing) return sendWs(conn.ws, error('playing'));
-  if (target.members.length >= MAX_SEATS) return sendWs(conn.ws, error('full'));
+  if (target.members.length >= MAX_MEMBERS) return sendWs(conn.ws, error('full'));
   const member = newMember(conn, target, uniqueName(target, cleanName(message.name)));
   ensureHost(target);
   touch(target);
+  // A partita cominciata si entra come spettatore: la partita dal registro, senza posto.
+  if (target.playing) sendTo(member, resumeMessage(target, member, 0));
   tellRoom(target);
   sendChatLog(target, member);
-  addChat(target, member, member.name + ' è entrato', true);
+  addChat(target, member, member.name + (watching(target, member) ? ' guarda la partita' : ' è entrato'), true);
 }
 
 function onRejoin(conn, message) {
@@ -352,7 +375,7 @@ function onRejoin(conn, message) {
   member.awaySince = 0;
   ensureHost(room);
   touch(room);
-  if (ownsSeat(room, member)) {
+  if (room.playing) { // anche lo spettatore riceve la partita (posto -1)
     let from = Number(message.from);
     if (!Number.isInteger(from) || from < 0 || from > room.log.length) from = 0;
     sendTo(member, resumeMessage(room, member, from));

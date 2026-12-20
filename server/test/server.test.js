@@ -132,7 +132,8 @@ async function rejoin(code, token, from = 0, kind = 'main') {
 }
 
 // stanza con n persone, code dei messaggi svuotate
-async function roomWith(n, kind = 'main', names = ['Anna', 'Bruno', 'Carla', 'Dario', 'Elsa', 'Furio']) {
+const NAMES = ['Anna', 'Bruno', 'Carla', 'Dario', 'Elsa', 'Furio', 'Gina', 'Ugo', 'Ivo', 'Lea', 'Max', 'Nadia'];
+async function roomWith(n, kind = 'main', names = NAMES) {
   const { a, code, room } = await createRoom(names[0], kind);
   const members = [a];
   const tokens = [room.token];
@@ -224,7 +225,7 @@ test('create: codice senza I e O, guida, colore 0, opzioni, gettone, proto, memb
   assert.equal(room.host, true);
   assert.equal(room.playing, false);
   assert.deepEqual(room.options, { points: 0, events: false, expansion: 0 });
-  assert.deepEqual(room.members, [{ name: 'Anna', color: 0, present: true, seat: -1 }]);
+  assert.deepEqual(room.members, [{ name: 'Anna', color: 0, present: true, seat: -1, watch: false }]);
   assert.deepEqual(room.seats, [
     { name: 'Anna', color: 0, bot: false, present: true },
     { name: 'Vael', color: 1, bot: true, present: false },
@@ -330,23 +331,82 @@ test('opzioni: solo la guida; espansioni fuori da READY=[0,1,2,3] rifiutate (gio
   await closeAll([a, b]);
 });
 
-test('join: errori con codice (no_room, full, playing), codice minuscolo accettato', async () => {
+test('join: errori con codice (no_room, full a 12), codice minuscolo accettato', async () => {
   const x = await client();
   x.send({ t: 'join', v: 2, code: 'QQQQ', name: 'X' });
   assert.deepEqual(await x.next('error'), { t: 'error', code: 'no_room', text: 'Stanza non trovata. Controlla il codice.' });
-  const { members, code } = await roomWith(6);
+  const { members, code } = await roomWith(12);
   x.send({ t: 'join', v: 2, code, name: 'X' });
   assert.deepEqual(await x.next('error'), { t: 'error', code: 'full', text: 'La stanza è piena.' });
-  members[5].send({ t: 'leave' });
-  await members[0].next('room', (r) => r.players.length === 5);
+  members[11].send({ t: 'leave' });
+  await members[0].next('room', (r) => r.players.length === 11);
   x.send({ t: 'join', v: 2, code: ` ${code.toLowerCase()} `, name: 'X' });
-  assert.equal((await x.next('room')).players.length, 6, 'codice minuscolo con spazi');
+  assert.equal((await x.next('room')).players.length, 12, 'codice minuscolo con spazi');
+  await closeAll([x, ...members]);
+});
+
+test('spettatori: oltre i posti della modalità si guarda; in partita si entra guardando; chat sì, comandi no', async () => {
+  // Metropoli e Sentinelle con 5 persone: 4 posti, la quinta guarda
+  const { members, code } = await roomWith(5);
+  members[0].send({ t: 'options', expansion: 2 });
+  const r4 = await members[4].next('room');
+  assert.equal(r4.seats.length, 4);
+  assert.equal(r4.watching, true);
+  assert.deepEqual(r4.members.map((m) => m.watch), [false, false, false, false, true]);
+  assert.equal((await members[0].next('room')).watching, false);
+  for (const m of members.slice(1, 4)) await m.next('room');
   members[0].send({ t: 'start' });
-  await x.next('start');
+  const starts = [];
+  for (const m of members) starts.push(await m.next('start'));
+  assert.deepEqual(starts.map((st) => st.seat), [0, 1, 2, 3, -1]);
+  assert.equal(starts[4].names.length, 4);
+  assert.equal(starts[4].options.expansion, 2, 'l\'espansione resta: la quinta persona guarda');
+  await sleep(30); members.forEach((m) => m.drain());
+  // lo spettatore non comanda nessun posto
+  members[4].send({ t: 'cmd', cmd: { p: 0, verb: 'roll' } });
+  members[4].send({ t: 'cmd', cmd: { p: 3, verb: 'roll' } });
+  await members[0].assertIgnored('comandi dello spettatore');
+  await play(members[0], members.slice(1), 3);
+  // chi entra a partita cominciata guarda: riceve tutto il registro
   const y = await client();
-  y.send({ t: 'join', v: 2, code, name: 'Y' });
-  assert.deepEqual(await y.next('error'), { t: 'error', code: 'playing', text: 'La partita è già cominciata.' });
-  await closeAll([x, y, ...members]);
+  y.send({ t: 'join', v: 2, code, name: 'Yuri' });
+  const res = await y.next('resume');
+  assert.equal(res.seat, -1);
+  assert.equal(res.cmds.length, 3);
+  const ry = await y.next('room');
+  assert.equal(ry.watching, true);
+  assert.ok((await members[0].next('chat', (l) => l.sys)).text.includes('Yuri guarda la partita'));
+  // la chat dello spettatore arriva a tutti
+  y.send({ t: 'chat', text: 'forza Anna' });
+  assert.equal((await members[1].next('chat', (l) => !l.sys && l.name === 'Yuri')).text, 'forza Anna');
+  await closeAll([y, ...members]);
+});
+
+test('spettatori nel gioco base: 6 posti al massimo, dalla settima persona si guarda', async () => {
+  const { members } = await roomWith(7);
+  members[0].send({ t: 'start' });
+  const starts = [];
+  for (const m of members) starts.push(await m.next('start'));
+  assert.deepEqual(starts.map((st) => st.seat), [0, 1, 2, 3, 4, 5, -1]);
+  assert.deepEqual(starts[6].bots, [false, false, false, false, false, false]);
+  await closeAll(members);
+});
+
+test('spettatori: se esce ogni giocatore, uno spettatore presente guida e muove i bot', async () => {
+  const { members } = await roomWith(5);
+  members[0].send({ t: 'options', expansion: 1 });
+  for (const m of members) await m.next('room');
+  members[0].send({ t: 'start' });
+  for (const m of members) await m.next('start');
+  for (let i = 0; i < 4; i++) {
+    members[i].send({ t: 'leave' });
+    await members[4].next('left');
+  }
+  const r = await members[4].next('room', (x) => x.players.length === 1);
+  assert.equal(r.host, true, 'lo spettatore rimasto guida');
+  members[4].send({ t: 'cmd', cmd: { p: 2, verb: 'roll' } });
+  assert.equal((await members[4].next('cmd')).cmd.p, 2, 'muove il bot del posto 2');
+  await members[4].close();
 });
 
 test('start: posti max(4, persone), nomi e colori dei bot, seme, posto e guida; doppio start ignorato', async () => {
@@ -374,7 +434,7 @@ test('start: posti max(4, persone), nomi e colori dei bot, seme, posto e guida; 
 
 test('start: con 5 e 6 persone nessun bot, posti in ordine, guida al posto 0', async () => {
   for (const n of [5, 6]) {
-    const { members, starts } = await startedRoom(n, { points: 9, events: true, expansion: 1 });
+    const { members, starts } = await startedRoom(n, { points: 9, events: true, expansion: 0 });
     assert.equal(starts[0].names.length, n);
     assert.deepEqual(starts[0].bots, Array(n).fill(false));
     assert.deepEqual(starts[0].options, { points: 9, events: true, expansion: 0 });
