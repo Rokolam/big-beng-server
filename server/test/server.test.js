@@ -314,7 +314,7 @@ test('opzioni: solo la guida; espansioni fuori da READY=[0,1] rifiutate (gioco b
     [{ points: 12, events: true, expansion: 1 }, { points: 12, events: true, expansion: 1 }],
     [{ points: 5, events: false, expansion: 0 }, { points: 5, events: false, expansion: 0 }],
     [{ points: 20, events: true, expansion: 0 }, { points: 20, events: true, expansion: 0 }],
-    [{ points: 4, events: true, expansion: 2 }, { points: 0, events: true, expansion: 0 }],
+    [{ points: 4, events: true, expansion: 2 }, { points: 0, events: false, expansion: 2 }],
     [{ points: 21, events: true, expansion: 3 }, { points: 0, events: true, expansion: 0 }],
     [{ points: 7.5, events: 'sì', expansion: '0' }, { points: 0, events: false, expansion: 0 }],
     [{ points: 10, events: 1, expansion: -1 }, { points: 10, events: false, expansion: 0 }],

@@ -15,7 +15,7 @@ function env(name, fallback) {
 const PORT = env('PORT', 8787);
 const PROTO = 2;
 // Espansioni giocabili online. Per riaprirne una basta aggiungerla qui (come SoloSetup.READY_EXPANSIONS).
-const READY = [0, 1]; // 1 Navigatori: 2026-12-20
+const READY = [0, 1, 2]; // 1 Navigatori, 2 Metropoli e Sentinelle: 2026-12-20
 // Verbi che cambiano le regole: si scelgono in sala con `options`, mai come comando di partita.
 const OPTION_VERBS = new Set(['expansion', 'goal', 'events', 'missions']);
 

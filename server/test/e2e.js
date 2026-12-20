@@ -15,13 +15,14 @@ const SERVER = path.join(ROOT, 'server', 'server.js');
 const GODOT = process.env.GODOT || 'Z:\\Claude\\tools\\godot\\Godot_v4.7.2-stable_win64_console.exe';
 const CASE_LIMIT_MS = 180000;
 
-// Online si gioca solo il gioco base: il server forza l'espansione a 0 (READY = [0]).
+// Online: gioco base, Navigatori e Metropoli e Sentinelle; il server riporta le altre a 0 (READY = [0, 1, 2]).
 const CASES = [
   { name: 'base-4', options: '0,0,0', clients: 2, seats: 4, expansion: 0, trade: true },
   { name: 'meta8-eventi', options: '8,1,0', clients: 2, seats: 4, expansion: 0, goal: 8, events: true, trade: true },
   // Un client vecchio chiede un'espansione: il server la riporta al gioco base.
   { name: 'navigatori-4', options: '0,0,1', clients: 2, seats: 4, expansion: 1, trade: true },
-  { name: 'espansione-forzata', options: '0,0,2', clients: 2, seats: 4, expansion: 0, goal: 10 },
+  { name: 'metropoli-4', options: '0,0,2', clients: 2, seats: 4, expansion: 2, trade: true },
+  { name: 'espansione-forzata', options: '0,0,3', clients: 2, seats: 4, expansion: 0, goal: 10 },
   // 5 posti: 3 client Godot + 2 persone (client ws grezzi) che escono con `leave` appena parte la partita → i loro
   // posti diventano bot per sempre, guidati dalla guida.
   { name: 'cinque-posti', options: '0,0,1', clients: 3, dummies: 2, seats: 5, expansion: 0 },
