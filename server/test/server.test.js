@@ -305,7 +305,7 @@ test('colori: chi crea ha 0, chi entra il primo libero, un colore preso non si p
   await closeAll([a, b]);
 });
 
-test('opzioni: solo la guida; espansioni fuori da READY=[0,1] rifiutate (gioco base)', async () => {
+test('opzioni: solo la guida; espansioni fuori da READY=[0,1,2,3] rifiutate (gioco base)', async () => {
   const { members: [a, b] } = await roomWith(2);
   b.send({ t: 'options', points: 12, events: true, expansion: 0 });
   await b.assertIgnored('opzioni da chi non guida');
@@ -315,7 +315,8 @@ test('opzioni: solo la guida; espansioni fuori da READY=[0,1] rifiutate (gioco b
     [{ points: 5, events: false, expansion: 0 }, { points: 5, events: false, expansion: 0 }],
     [{ points: 20, events: true, expansion: 0 }, { points: 20, events: true, expansion: 0 }],
     [{ points: 4, events: true, expansion: 2 }, { points: 0, events: false, expansion: 2 }],
-    [{ points: 21, events: true, expansion: 3 }, { points: 0, events: true, expansion: 0 }],
+    [{ points: 21, events: true, expansion: 3 }, { points: 0, events: false, expansion: 3 }],
+    [{ points: 12, events: true, expansion: 4 }, { points: 12, events: true, expansion: 0 }],
     [{ points: 7.5, events: 'sì', expansion: '0' }, { points: 0, events: false, expansion: 0 }],
     [{ points: 10, events: 1, expansion: -1 }, { points: 10, events: false, expansion: 0 }],
   ];
