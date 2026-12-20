@@ -1,0 +1,14 @@
+{
+  "name": "ciclo-big-bang-stanze",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Server delle stanze (protocollo v2): fa da tramite tra i giocatori, non conosce le regole.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/server.test.js",
+    "e2e": "node test/e2e.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" }
+}
