@@ -492,7 +492,7 @@ const server = http.createServer((request, response) => {
   const path = String(request.url || '/').split('?')[0];
   if ((request.method === 'GET' || request.method === 'HEAD') && (path === '/' || path === '/health')) {
     response.writeHead(200, { ...CORS, 'Content-Type': 'text/plain; charset=utf-8' });
-    return response.end('ok\nStanze aperte: ' + rooms.size + '\nProtocollo: ' + PROTO + '\n');
+    return response.end('ok\nStanze aperte: ' + rooms.size + '\nProtocollo: ' + PROTO + '\nEspansioni: ' + READY.join(',') + '\n');
   }
   response.writeHead(404, { ...CORS, 'Content-Type': 'text/plain; charset=utf-8' });
   response.end('non trovato\n');

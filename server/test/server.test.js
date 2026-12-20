@@ -194,7 +194,7 @@ test('HTTP: / e /health rispondono ok con CORS, OPTIONS 204, altro 404', async (
     assert.equal(h.status, 200, p);
     assert.match(h.headers['content-type'], /text\/plain/);
     assert.equal(h.headers['access-control-allow-origin'], '*');
-    assert.match(h.body, /^ok\nStanze aperte: \d+\nProtocollo: 2\n$/);
+    assert.match(h.body, /^ok\nStanze aperte: \d+\nProtocollo: 2\nEspansioni: [0-9,]+\n$/);
   }
   const o = await httpGet('/', 'OPTIONS');
   assert.equal(o.status, 204);
