@@ -30,6 +30,7 @@ const CHAT_GAP_MS = env('CHAT_GAP_MS', 700); // poi un messaggio ogni tanto
 const MAX_ROOMS = env('MAX_ROOMS', 500);
 const MAX_LOG = env('MAX_LOG', 8000);
 const MAX_PER_SECOND = 60;
+const MAX_CMD_BYTES = 512;
 const CHAT_HISTORY = 30;
 
 // Posti a tavola: almeno 4 (i vuoti li gioca un bot), fino a 6 persone (solo gioco base).
@@ -114,6 +115,8 @@ function cleanCmd(cmd) {
     else if (Array.isArray(value) && value.length <= 16 && value.every((v) => typeof v === 'number' && Number.isFinite(v))) out[key] = value;
     else return null;
   }
+  // Un comando vero sta sotto i 200 byte: il tetto tiene piccolo il registro (8000 comandi per stanza in memoria).
+  if (JSON.stringify(out).length > MAX_CMD_BYTES) return null;
   return typeof out.verb === 'string' && !OPTION_VERBS.has(out.verb) ? out : null;
 }
 

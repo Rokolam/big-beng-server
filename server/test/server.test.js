@@ -461,6 +461,7 @@ test('cmd: inoltrato con indice n; verbi d\'opzione e comandi non validi scartat
     ['verb non testo', { p: 1, verb: 7 }],
     ['oggetto annidato', { p: 1, verb: 'x', a: { b: 1 } }],
     ['testo oltre 120', { p: 1, verb: 'x', a: 'y'.repeat(121) }],
+    ['comando oltre 512 byte', { p: 1, verb: 'x', a: 'y'.repeat(120), b: 'y'.repeat(120), c: 'y'.repeat(120), d: 'y'.repeat(120) }],
     ['lista oltre 16', { p: 1, verb: 'x', a: Array(17).fill(0) }],
     ['lista di testi', { p: 1, verb: 'x', a: ['a'] }],
     ['17 chiavi', Object.fromEntries([['p', 1], ['verb', 'x'], ...Array.from({ length: 15 }, (_, i) => ['k' + i, i])])],
