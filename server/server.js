@@ -337,7 +337,7 @@ function resumeMessage(room, member, from) {
 function onCreate(conn, message) {
   if (conn.member) removeMember(conn.member, false);
   if (rooms.size >= MAX_ROOMS) return sendWs(conn.ws, error('busy'));
-  const room = { code: newCode(), members: [], seats: [], playing: false, options: { points: 0, events: false, expansion: 0, system: true },
+  const room = { code: newCode(), members: [], seats: [], playing: false, options: { points: 0, events: false, expansion: 0, system: false },
     host: null, game: null, log: [], chat: [], chatSeq: 0, lastActivity: Date.now(), table: SEATS };
   rooms.set(room.code, room);
   const member = newMember(conn, room, cleanName(message.name));
@@ -497,7 +497,7 @@ function onMessage(conn, message) {
       const chosen = READY.includes(message.expansion) ? message.expansion : 0;
       // Con Metropoli e Sentinelle e con Corsari e Pionieri gli eventi cosmici sul 7 non ci sono.
       room.options = { points: Number.isInteger(points) && (points === 0 || (points >= 5 && points <= 20)) ? points : 0,
-        events: message.events === true && chosen < 2, expansion: chosen, system: message.system !== false };
+        events: message.events === true && chosen < 2, expansion: chosen, system: message.system === true };
       tellRoom(room);
       break;
     }
