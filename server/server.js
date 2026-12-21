@@ -39,6 +39,7 @@ const SEATS = 4;
 const MAX_SEATS = 6;
 const MAX_MEMBERS = 12; // chi non trova posto guarda (spettatore) e usa la chat
 const COLORS = 6;
+const EMBLEMS = 14; // Palette.EMBLEM_COUNT nel client
 const BOT_NAMES = ['Vael', 'Orin', 'Sita', 'Nemi', 'Kaan', 'Mira'];
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
@@ -151,7 +152,8 @@ function layout(room) {
     let color;
     if (member) color = member.color;
     else { color = freeColor(colors); colors.push(color); }
-    seats.push({ member, name: member ? member.name : BOT_NAMES[seat - room.members.length] || 'Bot', color });
+    seats.push({ member, name: member ? member.name : BOT_NAMES[seat - room.members.length] || 'Bot', color,
+      emblem: member && Number.isInteger(member.emblem) ? member.emblem : -1 });
   }
   return seats;
 }
@@ -202,7 +204,8 @@ function roomMessage(room, member) {
   const hostIndex = room.members.indexOf(room.host);
   return { t: 'room', proto: PROTO, code: room.code, players: room.members.map((m) => m.name), colors: room.members.map((m) => m.color),
     you: room.members.indexOf(member), options: room.options, host: room.host === member, playing: room.playing, token: member.token,
-    members: room.members.map((m, i) => ({ name: m.name, color: m.color, present: m.present, seat: m.seat,
+    members: room.members.map((m, i) => ({ name: m.name, color: m.color, emblem: Number.isInteger(m.emblem) ? m.emblem : -1,
+      present: m.present, seat: m.seat,
       watch: room.playing ? m.seat < 0 : i >= seatCount(room) })), seats: seatsView(room), watching: watching(room, member),
     table: room.table || SEATS, host_index: hostIndex, host_name: hostIndex >= 0 ? room.host.name : '' };
 }
@@ -302,18 +305,19 @@ function startGame(room) {
   const seats = layout(room);
   const names = seats.map((s) => s.name);
   const colors = seats.map((s) => s.color);
+  const emblems = seats.map((s) => s.emblem); // -1 = simbolo del posto (il client sceglie)
   // In 5 o 6 si gioca solo il gioco base (seatCount da' gia' 4 posti alle espansioni).
   const options = seats.length > SEATS ? { ...room.options, expansion: 0 } : { ...room.options };
   const seed = 1 + crypto.randomInt(2000000000);
   room.playing = true;
   room.seats = seats.map((s) => s.member);
   room.members.forEach((m) => { m.seat = room.seats.indexOf(m); });
-  room.game = { seed, names, colors, options };
+  room.game = { seed, names, colors, emblems, options };
   room.log = [];
   ensureHost(room);
   touch(room);
   const list = bots(room);
-  broadcast(room, (m) => ({ t: 'start', seed, names, colors, seat: m.seat, bots: list, host: m === room.host, options }));
+  broadcast(room, (m) => ({ t: 'start', seed, names, colors, emblems, seat: m.seat, bots: list, host: m === room.host, options }));
 }
 
 function backToLobby(room) {
@@ -328,7 +332,7 @@ function backToLobby(room) {
 
 function resumeMessage(room, member, from) {
   const g = room.game;
-  return { t: 'resume', proto: PROTO, seed: g.seed, names: g.names, colors: g.colors, seat: member.seat, bots: bots(room),
+  return { t: 'resume', proto: PROTO, seed: g.seed, names: g.names, colors: g.colors, emblems: g.emblems || [], seat: member.seat, bots: bots(room),
     host: room.host === member, options: g.options, from, cmds: room.log.slice(from) };
 }
 
@@ -487,6 +491,14 @@ function onMessage(conn, message) {
       if (room.playing || !Number.isInteger(wanted) || wanted < 0 || wanted >= COLORS) return;
       if (room.members.some((m) => m !== member && m.color === wanted)) return;
       member.color = wanted;
+      tellRoom(room);
+      break;
+    }
+    case 'emblem': {
+      // Simbolo accanto al colore (lo stesso simbolo puo' averlo anche un altro: il colore distingue).
+      const wanted = message.emblem;
+      if (room.playing || !Number.isInteger(wanted) || wanted < 0 || wanted >= EMBLEMS) return;
+      member.emblem = wanted;
       tellRoom(room);
       break;
     }

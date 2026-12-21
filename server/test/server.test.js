@@ -225,7 +225,7 @@ test('create: codice senza I e O, guida, colore 0, opzioni, gettone, proto, memb
   assert.equal(room.host, true);
   assert.equal(room.playing, false);
   assert.deepEqual(room.options, { points: 0, events: false, expansion: 0, system: false });
-  assert.deepEqual(room.members, [{ name: 'Anna', color: 0, present: true, seat: -1, watch: false }]);
+  assert.deepEqual(room.members, [{ name: 'Anna', color: 0, emblem: -1, present: true, seat: -1, watch: false }]);
   assert.deepEqual(room.seats, [
     { name: 'Anna', color: 0, bot: false, present: true },
     { name: 'Vael', color: 1, bot: true, present: false },
