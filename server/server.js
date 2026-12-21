@@ -21,7 +21,7 @@ const READY = [0, 1, 2, 3]; // 1 Navigatori, 2 Metropoli e Sentinelle, 3 Corsari
 const OPTION_VERBS = new Set(['expansion', 'goal', 'events', 'missions']);
 
 const AWAY_MS = env('AWAY_MS', 12000); // nessun messaggio per tanto → assente (il client batte ogni 4 s)
-const RESERVE_MS = env('RESERVE_MS', 10 * 60 * 1000); // posto tenuto in partita a chi è assente
+const RESERVE_MS = env('RESERVE_MS', 4 * 60 * 60 * 1000); // posto tenuto in partita a chi è assente: tutta la partita (1.2.5)
 const LOBBY_HOLD_MS = env('LOBBY_HOLD_MS', 2 * 60 * 1000); // posto tenuto in sala d'attesa
 const IDLE_MS = env('IDLE_MS', 4 * 60 * 60 * 1000); // stanza senza comandi né chat → cancellata
 const SWEEP_MS = env('SWEEP_MS', 1000); // ogni quanto si controllano assenze e scadenze
