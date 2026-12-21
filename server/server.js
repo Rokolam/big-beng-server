@@ -337,7 +337,7 @@ function resumeMessage(room, member, from) {
 function onCreate(conn, message) {
   if (conn.member) removeMember(conn.member, false);
   if (rooms.size >= MAX_ROOMS) return sendWs(conn.ws, error('busy'));
-  const room = { code: newCode(), members: [], seats: [], playing: false, options: { points: 0, events: false, expansion: 0 },
+  const room = { code: newCode(), members: [], seats: [], playing: false, options: { points: 0, events: false, expansion: 0, system: true },
     host: null, game: null, log: [], chat: [], chatSeq: 0, lastActivity: Date.now(), table: SEATS };
   rooms.set(room.code, room);
   const member = newMember(conn, room, cleanName(message.name));
@@ -427,6 +427,21 @@ function onChat(member, message) {
   member.chatTokens -= 1;
   touch(room);
   addChat(room, member, text, false);
+  pushChat(room, member, text);
+}
+
+// Chat fuori dal gioco: notifica a chi ha un account ed e' assente (gioco chiuso o in sottofondo: `away`) (una ogni CHAT_PUSH_GAP_MS
+// a persona, per non riempire il telefono durante una conversazione).
+const CHAT_PUSH_GAP_MS = 60000;
+function pushChat(room, from, text) {
+  const now = Date.now();
+  for (const m of room.members) {
+    if (m === from || !m.account || m.present) continue; // presente = la vede nel gioco (toast)
+    if (now - (m.chatPushAt || 0) < CHAT_PUSH_GAP_MS) continue;
+    m.chatPushAt = now;
+    accounts.notify(m.account, 'Chat · stanza ' + room.code, from.name + ': ' + text, { kind: 'chat', room: room.code })
+      .catch(() => {});
+  }
 }
 
 // Fine partita riferita dalla guida: storico vinte/perse per chi al tavolo ha un account (una volta per partita).
@@ -482,7 +497,7 @@ function onMessage(conn, message) {
       const chosen = READY.includes(message.expansion) ? message.expansion : 0;
       // Con Metropoli e Sentinelle e con Corsari e Pionieri gli eventi cosmici sul 7 non ci sono.
       room.options = { points: Number.isInteger(points) && (points === 0 || (points >= 5 && points <= 20)) ? points : 0,
-        events: message.events === true && chosen < 2, expansion: chosen };
+        events: message.events === true && chosen < 2, expansion: chosen, system: message.system !== false };
       tellRoom(room);
       break;
     }

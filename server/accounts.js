@@ -398,7 +398,7 @@ function createAccounts(hooks) {
     }
   }
 
-  return { start, handle, detach, recordGame, store, isOnline, VERBS: new Set(['register', 'hello', 'rename', 'friends',
+  return { start, handle, detach, recordGame, notify, store, isOnline, VERBS: new Set(['register', 'hello', 'rename', 'friends',
     'friend_add', 'friend_accept', 'friend_remove', 'invite', 'history', 'push_sub', 'push_off', 'push_test']) };
 }
 

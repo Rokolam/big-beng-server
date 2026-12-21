@@ -224,7 +224,7 @@ test('create: codice senza I e O, guida, colore 0, opzioni, gettone, proto, memb
   assert.equal(room.you, 0);
   assert.equal(room.host, true);
   assert.equal(room.playing, false);
-  assert.deepEqual(room.options, { points: 0, events: false, expansion: 0 });
+  assert.deepEqual(room.options, { points: 0, events: false, expansion: 0, system: true });
   assert.deepEqual(room.members, [{ name: 'Anna', color: 0, present: true, seat: -1, watch: false }]);
   assert.deepEqual(room.seats, [
     { name: 'Anna', color: 0, bot: false, present: true },
@@ -312,14 +312,14 @@ test('opzioni: solo la guida; espansioni fuori da READY=[0,1,2,3] rifiutate (gio
   await b.assertIgnored('opzioni da chi non guida');
   await sleep(30); a.drain();
   const cases = [
-    [{ points: 12, events: true, expansion: 1 }, { points: 12, events: true, expansion: 1 }],
-    [{ points: 5, events: false, expansion: 0 }, { points: 5, events: false, expansion: 0 }],
-    [{ points: 20, events: true, expansion: 0 }, { points: 20, events: true, expansion: 0 }],
-    [{ points: 4, events: true, expansion: 2 }, { points: 0, events: false, expansion: 2 }],
-    [{ points: 21, events: true, expansion: 3 }, { points: 0, events: false, expansion: 3 }],
-    [{ points: 12, events: true, expansion: 4 }, { points: 12, events: true, expansion: 0 }],
-    [{ points: 7.5, events: 'sì', expansion: '0' }, { points: 0, events: false, expansion: 0 }],
-    [{ points: 10, events: 1, expansion: -1 }, { points: 10, events: false, expansion: 0 }],
+    [{ points: 12, events: true, expansion: 1 }, { points: 12, events: true, expansion: 1, system: true }],
+    [{ points: 5, events: false, expansion: 0 }, { points: 5, events: false, expansion: 0, system: true }],
+    [{ points: 20, events: true, expansion: 0 }, { points: 20, events: true, expansion: 0, system: true }],
+    [{ points: 4, events: true, expansion: 2 }, { points: 0, events: false, expansion: 2, system: true }],
+    [{ points: 21, events: true, expansion: 3 }, { points: 0, events: false, expansion: 3, system: true }],
+    [{ points: 12, events: true, expansion: 4 }, { points: 12, events: true, expansion: 0, system: true }],
+    [{ points: 7.5, events: 'sì', expansion: '0' }, { points: 0, events: false, expansion: 0, system: true }],
+    [{ points: 10, events: 1, expansion: -1 }, { points: 10, events: false, expansion: 0, system: true }],
   ];
   for (const [sent, expected] of cases) {
     a.send({ t: 'options', ...sent });
@@ -437,7 +437,7 @@ test('start: con 5 e 6 persone nessun bot, posti in ordine, guida al posto 0', a
     const { members, starts } = await startedRoom(n, { points: 9, events: true, expansion: 0 });
     assert.equal(starts[0].names.length, n);
     assert.deepEqual(starts[0].bots, Array(n).fill(false));
-    assert.deepEqual(starts[0].options, { points: 9, events: true, expansion: 0 });
+    assert.deepEqual(starts[0].options, { points: 9, events: true, expansion: 0, system: true });
     assert.deepEqual(starts.map((s) => s.seat), [...Array(n).keys()]);
     assert.deepEqual(starts.map((s) => s.host), [true, ...Array(n - 1).fill(false)]);
     await closeAll(members);
